@@ -96,7 +96,7 @@ namespace DesktopTasks.Windows
         {
             if (string.IsNullOrWhiteSpace(TitleTextBox.Text))
             {
-                MessageBox.Show("Please enter a task title.", "Validation Error",
+                MessageBox.Show("请输入任务名称。", "提示",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -112,7 +112,7 @@ namespace DesktopTasks.Windows
                     DueDate = DueDatePicker.SelectedDate
                 };
                 _taskStorage.AddTask(newTask);
-                MessageBox.Show("Task created successfully!", "Success",
+                MessageBox.Show("任务创建成功！", "成功",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
@@ -123,7 +123,7 @@ namespace DesktopTasks.Windows
                 _currentTask.Priority = (TaskPriority)(PriorityComboBox.SelectedItem ?? TaskPriority.Normal);
                 _currentTask.DueDate = DueDatePicker.SelectedDate;
                 _taskStorage.UpdateTask(_currentTask);
-                MessageBox.Show("Task updated successfully!", "Success",
+                MessageBox.Show("任务更新成功！", "成功",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
 
@@ -135,8 +135,8 @@ namespace DesktopTasks.Windows
         {
             if (TasksListView.SelectedItem is TaskItem task)
             {
-                var result = MessageBox.Show($"Are you sure you want to delete '{task.Title}'?",
-                    "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                var result = MessageBox.Show($"确定要删除任务“{task.Title}”吗？",
+                    "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question);
 
                 if (result == MessageBoxResult.Yes)
                 {
@@ -147,7 +147,7 @@ namespace DesktopTasks.Windows
             }
             else
             {
-                MessageBox.Show("Please select a task to delete.", "No Selection",
+                MessageBox.Show("请选择要删除的任务。", "未选择任务",
                     MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
