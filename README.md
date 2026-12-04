@@ -17,6 +17,30 @@
 
 ## 🌟 Features
 
+This version uses a Chinese interface. Press **Ctrl+Alt+T** to switch between
+locked click-through mode and interactive mode. The tray menu also provides
+overall opacity settings (50%–100%); the choice is saved locally. If the
+shortcut is already in use, the application reports this at startup.
+
+### Local agent updates
+
+Tasks are stored in `%APPDATA%\DesktopTasks\tasks.json` as a UTF-8 JSON array;
+this is not a `todo.txt` file. The widget checks for external changes every two
+seconds. An agent can identify a task by `Id`, update `Description` for progress,
+or set `IsCompleted` to `true` when finished. Preserve other fields and tasks.
+For safe concurrent access, open the task file with an exclusive Windows file
+handle, read and validate it while holding that handle, apply the targeted change,
+write the updated JSON, truncate, flush, and close. Retry if the file is busy.
+The widget rejects a save when the file has changed since its last read; the
+user must review and retry. External writers must follow the same locking
+protocol. Invalid or temporarily inaccessible files are retried on the next poll.
+
+To run the isolated storage regression check on Windows with the .NET 8 SDK:
+
+```powershell
+dotnet run --project Tests/Tests.csproj -c Release
+```
+
 ### Core Functionality
 - ✅ **Desktop Widget** - Stays visible on your desktop, integrated seamlessly
 - 🔒 **Lock/Unlock Modes** - Switch between view-only and interactive modes

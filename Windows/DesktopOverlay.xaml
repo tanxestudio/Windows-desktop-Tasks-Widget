@@ -1,7 +1,7 @@
 <Window x:Class="DesktopTasks.Windows.DesktopOverlay"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Desktop Tasks"
+        Title="桌面待办"
         WindowStyle="None"
         ResizeMode="CanResize"
         AllowsTransparency="True"
@@ -84,7 +84,7 @@
                                   TextWrapping="Wrap" Margin="0,4,0,0"/>
 
                         <TextBlock x:Name="DueDateText" FontSize="10" Foreground="#95A5A6" Margin="0,4,0,0">
-                            <Run Text="Due: "/>
+                            <Run Text="截止："/>
                             <Run Text="{Binding DueDate, StringFormat='MMM dd, yyyy'}"/>
                         </TextBlock>
                     </StackPanel>
@@ -147,13 +147,13 @@
                    MouseLeftButtonDown="Header_MouseLeftButtonDown" Cursor="SizeAll">
                 <Grid>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="My Tasks" FontSize="18" FontWeight="SemiBold"
+                        <TextBlock Text="我的待办" FontSize="18" FontWeight="SemiBold"
                                   Foreground="White" VerticalAlignment="Center"/>
                         <TextBlock x:Name="LockStatusText" Text="🔒" FontSize="14"
                                   Foreground="White" Opacity="0.9" Margin="8,0,0,0"
-                                  VerticalAlignment="Center" ToolTip="Locked"/>
+                                  VerticalAlignment="Center" ToolTip="已锁定"/>
                     </StackPanel>
-                    <TextBlock x:Name="TaskCountText" Text="0 tasks" FontSize="11"
+                    <TextBlock x:Name="TaskCountText" Text="0 项任务" FontSize="11"
                               Foreground="White" Opacity="0.8"
                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
@@ -168,7 +168,7 @@
             <!-- Add Task Button -->
             <Border x:Name="AddTaskPanel" Grid.Row="2" Background="#F8F9FA" BorderBrush="#E0E0E0"
                    BorderThickness="0,1,0,0" CornerRadius="0,0,12,12">
-                <Button Content="+ Add New Task" FontSize="14" FontWeight="Medium"
+                <Button Content="+ 新建任务" FontSize="14" FontWeight="Medium"
                        Background="#667EEA" Foreground="White"
                        BorderThickness="0" Padding="16,12" Margin="16,12"
                        Cursor="Hand" Click="AddTask_Click">

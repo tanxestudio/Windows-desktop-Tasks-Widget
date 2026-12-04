@@ -19,6 +19,7 @@ namespace DesktopTasks
         {
             // Create desktop overlay window
             _desktopOverlay = new DesktopOverlay();
+            _desktopOverlay.LockStateChanged += (s, e) => UpdateTrayIcon();
             _desktopOverlay.Show();
 
             // Create system tray icon
@@ -31,17 +32,17 @@ namespace DesktopTasks
             {
                 Icon = IconHelper.CreateDefaultIcon(),
                 Visible = true,
-                Text = "Desktop Widget - Click to Lock/Unlock"
+                Text = "桌面待办 - 锁定或解锁"
             };
 
             // Create context menu
             var contextMenu = new ContextMenuStrip();
 
-            var lockMenuItem = new ToolStripMenuItem("Lock/Unlock");
+            var lockMenuItem = new ToolStripMenuItem("锁定 / 解锁");
             lockMenuItem.Click += (s, e) => ToggleLock();
             contextMenu.Items.Add(lockMenuItem);
 
-            var alwaysOnTopMenuItem = new ToolStripMenuItem("Always on Top");
+            var alwaysOnTopMenuItem = new ToolStripMenuItem("始终置顶");
             alwaysOnTopMenuItem.CheckOnClick = true;
             alwaysOnTopMenuItem.Click += (s, e) =>
             {
@@ -50,7 +51,7 @@ namespace DesktopTasks
             };
             contextMenu.Items.Add(alwaysOnTopMenuItem);
 
-            var minimalModeMenuItem = new ToolStripMenuItem("Minimal Mode");
+            var minimalModeMenuItem = new ToolStripMenuItem("简洁模式");
             minimalModeMenuItem.CheckOnClick = true;
             minimalModeMenuItem.Click += (s, e) =>
             {
@@ -59,7 +60,16 @@ namespace DesktopTasks
             };
             contextMenu.Items.Add(minimalModeMenuItem);
 
-            var startWithWindowsMenuItem = new ToolStripMenuItem("Start with Windows");
+            var opacityMenuItem = new ToolStripMenuItem("整体不透明度");
+            foreach (int percent in new[] { 100, 90, 80, 70, 60, 50 })
+            {
+                var option = new ToolStripMenuItem($"{percent}%") { Tag = percent };
+                option.Click += (s, e) => _desktopOverlay?.SetOpacityPercent(percent);
+                opacityMenuItem.DropDownItems.Add(option);
+            }
+            contextMenu.Items.Add(opacityMenuItem);
+
+            var startWithWindowsMenuItem = new ToolStripMenuItem("开机启动");
             startWithWindowsMenuItem.CheckOnClick = true;
             startWithWindowsMenuItem.Click += (s, e) =>
             {
@@ -69,7 +79,7 @@ namespace DesktopTasks
 
             contextMenu.Items.Add(new ToolStripSeparator());
 
-            var exitMenuItem = new ToolStripMenuItem("Exit");
+            var exitMenuItem = new ToolStripMenuItem("退出");
             exitMenuItem.Click += (s, e) => Shutdown();
             contextMenu.Items.Add(exitMenuItem);
 
@@ -80,10 +90,12 @@ namespace DesktopTasks
             {
                 // Update lock menu item text
                 bool isLocked = _desktopOverlay?.IsLocked ?? true;
-                lockMenuItem.Text = isLocked ? "Unlock Now" : "Lock Now";
+                lockMenuItem.Text = isLocked ? "解锁并编辑 (Ctrl+Alt+T)" : "锁定并穿透 (Ctrl+Alt+T)";
 
                 alwaysOnTopMenuItem.Checked = _desktopOverlay?.IsAlwaysOnTop ?? false;
                 minimalModeMenuItem.Checked = _desktopOverlay?.IsMinimalMode ?? false;
+                foreach (ToolStripMenuItem option in opacityMenuItem.DropDownItems)
+                    option.Checked = _desktopOverlay != null && (int)option.Tag! == _desktopOverlay.OpacityPercent;
                 startWithWindowsMenuItem.Checked = IsStartupEnabled();
             };
 
@@ -101,8 +113,8 @@ namespace DesktopTasks
             if (_notifyIcon != null && _desktopOverlay != null)
             {
                 _notifyIcon.Text = _desktopOverlay.IsLocked
-                    ? "🔒 Widget Locked - Click to Edit"
-                    : "🔓 Widget Unlocked - Click to Lock";
+                    ? "🔒 已锁定 - 右键菜单可解锁"
+                    : "🔓 已解锁 - 右键菜单可锁定";
             }
         }
 
@@ -154,8 +166,8 @@ namespace DesktopTasks
             catch (Exception ex)
             {
                 System.Windows.MessageBox.Show(
-                    $"Failed to update startup settings: {ex.Message}",
-                    "Error",
+                    $"更新开机启动设置失败：{ex.Message}",
+                    "错误",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }

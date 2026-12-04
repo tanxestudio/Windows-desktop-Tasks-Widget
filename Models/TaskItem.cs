@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace DesktopTasks.Models
 {
@@ -11,6 +14,8 @@ namespace DesktopTasks.Models
         public DateTime? DueDate { get; set; }
         public bool IsCompleted { get; set; }
         public TaskPriority Priority { get; set; } = TaskPriority.Normal;
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? ExtraFields { get; set; }
     }
 
     public enum TaskPriority

@@ -18,8 +18,8 @@ namespace DesktopTasks.Windows
         public TaskEditorDialog(TaskItem existingTask) : this()
         {
             _existingTask = existingTask;
-            Title = "Edit Task";
-            HeaderText.Text = "Edit Task";
+            Title = "编辑任务";
+            HeaderText.Text = "编辑任务";
 
             // Populate fields with existing task data
             TitleTextBox.Text = existingTask.Title;
@@ -40,7 +40,7 @@ namespace DesktopTasks.Windows
             // Validate title
             if (string.IsNullOrWhiteSpace(TitleTextBox.Text))
             {
-                MessageBox.Show("Please enter a task title.", "Validation Error",
+                MessageBox.Show("请输入任务名称。", "提示",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 TitleTextBox.Focus();
                 return;
@@ -65,6 +65,7 @@ namespace DesktopTasks.Windows
                 CreatedAt = _existingTask?.CreatedAt ?? DateTime.Now,
                 IsCompleted = _existingTask?.IsCompleted ?? false
             };
+            TaskResult.ExtraFields = _existingTask?.ExtraFields;
 
             DialogResult = true;
             Close();

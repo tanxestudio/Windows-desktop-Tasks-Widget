@@ -2,9 +2,11 @@ using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -21,8 +23,13 @@ namespace DesktopTasks.Windows
         private bool _isLocked = true;
         private bool _isAlwaysOnTop = false;
         private bool _isMinimalMode = false;
+        private string? _loadedJson;
+        private readonly System.Windows.Threading.DispatcherTimer _refreshTimer = new();
 
         public event PropertyChangedEventHandler? PropertyChanged;
+        public event EventHandler? LockStateChanged;
+        private bool _hotkeyRegistered;
+        private const int LockHotkeyId = 0x5744;
 
         private void OnPropertyChanged(string propertyName)
         {
@@ -32,6 +39,13 @@ namespace DesktopTasks.Windows
         // Properties for XAML binding
         public bool IsInteractive => !_isLocked;
         public Visibility InteractiveElementsVisibility => _isLocked ? Visibility.Collapsed : Visibility.Visible;
+        public int OpacityPercent => (int)Math.Round(Opacity * 100);
+
+        public void SetOpacityPercent(int percent)
+        {
+            Opacity = Math.Clamp(percent, 50, 100) / 100.0;
+            SaveSettings();
+        }
 
         private const int GWL_EXSTYLE = -20;
         private const int WS_EX_TRANSPARENT = 0x00000020;
@@ -45,6 +59,12 @@ namespace DesktopTasks.Windows
 
         [DllImport("user32.dll")]
         private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
 
         [DllImport("user32.dll")]
         private static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
@@ -84,11 +104,13 @@ namespace DesktopTasks.Windows
         private const int WM_SYSCOMMAND = 0x0112;
         private const int SC_MINIMIZE = 0xF020;
 
-        public DesktopOverlay()
+        public DesktopOverlay() : this(null) { }
+
+        public DesktopOverlay(string? dataDirectory)
         {
             InitializeComponent();
 
-            var appDataPath = Path.Combine(
+            var appDataPath = dataDirectory ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "DesktopTasks"
             );
@@ -103,6 +125,9 @@ namespace DesktopTasks.Windows
 
             LoadTasks();
             LoadSettings();
+            _refreshTimer.Interval = TimeSpan.FromSeconds(2);
+            _refreshTimer.Tick += (s, e) => ReloadExternalChanges();
+            _refreshTimer.Start();
         }
 
         private void DesktopOverlay_Loaded(object sender, RoutedEventArgs e)
@@ -112,6 +137,9 @@ namespace DesktopTasks.Windows
             // Add message hook to intercept minimize commands
             HwndSource? source = HwndSource.FromHwnd(hwnd);
             source?.AddHook(WndProc);
+            _hotkeyRegistered = RegisterHotKey(hwnd, LockHotkeyId, 0x0001 | 0x0002 | 0x4000, 0x54);
+            if (!_hotkeyRegistered)
+                MessageBox.Show("无法注册 Ctrl + Alt + T，可能已被其他程序占用。仍可通过托盘菜单切换锁定状态。", "快捷键不可用");
 
             // Install WinEvent hook to detect Show Desktop
             _winEventDelegate = new WinEventDelegate(WinEventProc);
@@ -157,6 +185,12 @@ namespace DesktopTasks.Windows
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            if (msg == 0x0312 && wParam.ToInt32() == LockHotkeyId)
+            {
+                ToggleLock();
+                handled = true;
+                return IntPtr.Zero;
+            }
             // Intercept minimize command when locked
             if (msg == WM_SYSCOMMAND && _isLocked)
             {
@@ -173,6 +207,8 @@ namespace DesktopTasks.Windows
 
         private void DesktopOverlay_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (_hotkeyRegistered)
+                UnregisterHotKey(new WindowInteropHelper(this).Handle, LockHotkeyId);
             // Unhook WinEvent
             if (_winEventHook != IntPtr.Zero)
             {
@@ -180,7 +216,7 @@ namespace DesktopTasks.Windows
                 _winEventHook = IntPtr.Zero;
             }
 
-            SaveTasks();
+            _refreshTimer.Stop();
             SaveSettings();
         }
 
@@ -217,6 +253,7 @@ namespace DesktopTasks.Windows
             _isLocked = !_isLocked;
             ApplyAllStates();
             SaveSettings();
+            LockStateChanged?.Invoke(this, EventArgs.Empty);
         }
 
         public bool IsLocked => _isLocked;
@@ -343,12 +380,12 @@ namespace DesktopTasks.Windows
                 if (_isLocked)
                 {
                     LockStatusText.Text = "🔒";
-                    LockStatusText.ToolTip = "Locked - Right-click tray icon to unlock";
+                    LockStatusText.ToolTip = "已锁定 - 右键点击托盘图标解锁";
                 }
                 else
                 {
                     LockStatusText.Text = "🔓";
-                    LockStatusText.ToolTip = "Unlocked - Right-click tray icon to lock";
+                    LockStatusText.ToolTip = "已解锁 - 右键点击托盘图标锁定";
                 }
             }
 
@@ -394,6 +431,10 @@ namespace DesktopTasks.Windows
                         SaveTasks();
                         RefreshTaskList();
                     }
+                    else
+                    {
+                        MessageBox.Show("任务在编辑期间已被外部更新。请重新打开任务并检查后再修改。", "任务已更新");
+                    }
                 }
             }
         }
@@ -428,30 +469,24 @@ namespace DesktopTasks.Windows
             // Update task count
             int totalTasks = _tasks.Count;
             int completedTasks = _tasks.Count(t => t.IsCompleted);
-            TaskCountText.Text = $"{completedTasks}/{totalTasks} completed";
+            TaskCountText.Text = $"已完成 {completedTasks}/{totalTasks}";
 
-            // Create default task if empty
-            if (_tasks.Count == 0)
-            {
-                CreateDefaultTasks();
-                RefreshTaskList();
-            }
         }
 
         private void CreateDefaultTasks()
         {
             _tasks.Add(new TaskItem
             {
-                Title = "Welcome to Desktop Tasks!",
-                Description = "Click the tray icon to lock/unlock",
+                Title = "欢迎使用桌面待办！",
+                Description = "右键点击托盘图标，锁定或解锁",
                 Priority = TaskPriority.Normal,
                 IsCompleted = false
             });
 
             _tasks.Add(new TaskItem
             {
-                Title = "Add your first task",
-                Description = "Click '+ Add Task' to create a new task",
+                Title = "添加第一条任务",
+                Description = "点击“新建任务”创建待办",
                 Priority = TaskPriority.Low,
                 IsCompleted = false
             });
@@ -463,30 +498,66 @@ namespace DesktopTasks.Windows
         {
             try
             {
-                if (File.Exists(_tasksFilePath))
-                {
-                    string json = File.ReadAllText(_tasksFilePath);
-                    var tasks = JsonSerializer.Deserialize<TaskItem[]>(json);
-                    if (tasks != null)
-                    {
-                        _tasks = new ObservableCollection<TaskItem>(tasks);
-                    }
-                }
+                if (!File.Exists(_tasksFilePath)) { _loadedJson = null; return; }
+                using var stream = new FileStream(_tasksFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var reader = new StreamReader(stream, Encoding.UTF8, true);
+                string json = reader.ReadToEnd();
+                var tasks = JsonSerializer.Deserialize<TaskItem[]>(json) ?? throw new JsonException("任务文件必须是数组。");
+                _tasks = new ObservableCollection<TaskItem>(tasks);
+                _loadedJson = json;
             }
             catch { }
+        }
+
+        private void ReloadExternalChanges()
+        {
+            try
+            {
+                if (!File.Exists(_tasksFilePath)) return;
+                using var stream = new FileStream(_tasksFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var reader = new StreamReader(stream, Encoding.UTF8, true);
+                string json = reader.ReadToEnd();
+                if (json == _loadedJson) return;
+                var tasks = JsonSerializer.Deserialize<TaskItem[]>(json) ?? throw new JsonException();
+                _tasks = new ObservableCollection<TaskItem>(tasks);
+                _loadedJson = json;
+                RefreshTaskList();
+            }
+            catch (IOException) { }
+            catch (JsonException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         private void SaveTasks()
         {
             try
             {
+                SaveTasksChecked();
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException)
+            {
+                MessageBox.Show("保存失败：" + ex.Message + "\n请检查文件内容后重试。", "任务未保存");
+                LoadTasks();
+            }
+        }
+
+        private void SaveTasksChecked()
+        {
+                using var stream = new FileStream(_tasksFilePath, _loadedJson == null ? FileMode.OpenOrCreate : FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                using var reader = new StreamReader(stream, Encoding.UTF8, true, 1024, true);
+                string diskJson = reader.ReadToEnd();
+                if ((_loadedJson == null && diskJson.Length != 0) || (_loadedJson != null && diskJson != _loadedJson))
+                    throw new InvalidOperationException("任务文件已被其他程序修改，请检查更新后重试。");
                 string json = JsonSerializer.Serialize(_tasks, new JsonSerializerOptions
                 {
                     WriteIndented = true
                 });
-                File.WriteAllText(_tasksFilePath, json);
-            }
-            catch { }
+                byte[] data = new UTF8Encoding(false).GetBytes(json);
+                stream.Position = 0;
+                stream.Write(data, 0, data.Length);
+                stream.SetLength(data.Length);
+                stream.Flush(true);
+                _loadedJson = json;
         }
 
         private void LoadSettings()
@@ -508,6 +579,9 @@ namespace DesktopTasks.Windows
                             _isAlwaysOnTop = bool.Parse(lines[5]);
                         if (lines.Length >= 7)
                             _isMinimalMode = bool.Parse(lines[6]);
+                        if (lines.Length >= 8 && double.TryParse(lines[7], NumberStyles.Float,
+                            CultureInfo.InvariantCulture, out double savedOpacity))
+                            Opacity = Math.Clamp(savedOpacity, 0.5, 1.0);
                     }
                 }
             }
@@ -525,7 +599,8 @@ namespace DesktopTasks.Windows
                     Height.ToString(),
                     _isLocked.ToString(),
                     _isAlwaysOnTop.ToString(),
-                    _isMinimalMode.ToString()
+                    _isMinimalMode.ToString(),
+                    Opacity.ToString(CultureInfo.InvariantCulture)
                 };
                 File.WriteAllLines(_settingsPath, settings);
             }
